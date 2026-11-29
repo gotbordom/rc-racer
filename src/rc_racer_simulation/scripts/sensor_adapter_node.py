@@ -26,7 +26,7 @@ import copy
 
 import rclpy
 from nav_msgs.msg import Odometry
-from rclpy.executors import ExternalShutdownException
+from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
@@ -186,18 +186,31 @@ def main():
     """Run the sensor adapter node."""
     rclpy.init()
     node = SensorAdapterNode()
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
     try:
-        rclpy.spin(node)
+        executor.spin()
     except (KeyboardInterrupt, ExternalShutdownException):
-        pass
+        # Shutdown was requested (SIGINT/SIGTERM): the context is already
+        # going away. Do not destroy the node or shut rclpy down again:
+        # tearing down entities (notably the TF listener's subscriptions
+        # and the tf2 buffer) against a dead context segfaults in the C
+        # extension (#12). The process is exiting; the OS reclaims it.
+        return
     except RuntimeError:
         # A message take that races the shutdown raises here; only a
         # failure while ROS is still running is a real error.
         if rclpy.ok():
             raise
-    finally:
-        node.destroy_node()
-        rclpy.try_shutdown()
+        # Shutdown raced the take: same as above, just exit.
+        return
+    # Orderly exit (spin returned without a shutdown request): stop the
+    # executor first so no subscription callback can still be running
+    # inside the C extension while the node is torn down, then destroy
+    # the node and shut rclpy down.
+    executor.shutdown()
+    node.destroy_node()
+    rclpy.try_shutdown()
 
 
 if __name__ == '__main__':

@@ -81,6 +81,12 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_sensor_noise test/test_sensor_noise.py
     TIMEOUT 60
   )
+
+  # Sensor adapter shutdown path: no teardown once shutdown started (#12)
+  ament_add_pytest_test(test_sensor_adapter_shutdown
+    test/test_sensor_adapter_shutdown.py
+    TIMEOUT 60
+  )
 endif()
 
 ament_package()
